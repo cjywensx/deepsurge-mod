@@ -1,73 +1,10 @@
-name: Build Deepsurge
+name: disabled
 
 on:
-  push:
-    branches: [ main ]
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
-  build:
+  noop:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Fetch sources
-        run: |
-          curl -fsSL --retry 5 --retry-delay 5 -o src.zip "https://aka.doubaocdn.com/s/121YVGFUWL"
-          unzip -q src.zip -d work
-          ls -la work
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.10.2'
-
-      - name: Generate textures
-        working-directory: work
-        run: python3 tools/gen_textures.py
-
-      - name: Build
-        id: build
-        working-directory: work
-        continue-on-error: true
-        run: |
-          set +e
-          gradle build --no-daemon --console=plain --stacktrace > build.log 2>&1
-          echo "GRADLE_EXIT=$?" >> build.log
-          tail -c 15000 build.log
-
-      - name: Publish log
-        if: always()
-        run: |
-          mkdir -p logs
-          if [ -f work/build.log ]; then cp work/build.log logs/build.log; fi
-          git config user.name "deepsurge-ci"
-          git config user.email "ci@users.noreply.github.com"
-          git add -A logs dist 2>/dev/null || true
-          git commit -m "log: build output [skip ci]" || echo "no change"
-          git push origin HEAD:main || echo "push skipped"
-
-      - name: Publish artifact to dist
-        if: steps.build.outcome == 'success'
-        run: |
-          mkdir -p dist
-          cp work/build/libs/*.jar dist/ || true
-          rm -f dist/*sources*.jar
-          ls -la dist
-          git config user.name "deepsurge-ci"
-          git config user.email "ci@users.noreply.github.com"
-          git add -A dist
-          git commit -m "build: publish jar [skip ci]" || echo "no change"
-          git push origin HEAD:main || echo "push skipped"
-
-      - name: Fail if build failed
-        if: steps.build.outcome != 'success'
-        run: exit 1
+      - run: echo "disabled"
