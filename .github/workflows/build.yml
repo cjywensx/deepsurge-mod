@@ -1,0 +1,59 @@
+name: Build Deepsurge
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch sources
+        run: |
+          curl -fsSL --retry 5 --retry-delay 5 -o src.zip "https://aka.doubaocdn.com/s/121YVGFUWL"
+          unzip -q src.zip -d work
+          ls -la work
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Generate textures
+        working-directory: work
+        run: python3 tools/gen_textures.py
+
+      - name: Build
+        working-directory: work
+        run: gradle build --no-daemon --console=plain --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deepsurge-jar
+          path: work/build/libs/*.jar
+          if-no-files-found: warn
+
+      - name: Publish to dist
+        if: success()
+        run: |
+          mkdir -p dist
+          cp work/build/libs/*.jar dist/ || true
+          rm -f dist/*sources*.jar
+          ls -la dist
+          git config user.name "deepsurge-ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add -A dist
+          git commit -m "build: publish jar [skip ci]" || echo "no change"
+          git push origin HEAD:main
