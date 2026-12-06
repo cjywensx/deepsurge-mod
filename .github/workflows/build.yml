@@ -35,18 +35,28 @@ jobs:
         run: python3 tools/gen_textures.py
 
       - name: Build
+        id: build
         working-directory: work
-        run: gradle build --no-daemon --console=plain --stacktrace
+        continue-on-error: true
+        run: |
+          set +e
+          gradle build --no-daemon --console=plain --stacktrace > build.log 2>&1
+          echo "GRADLE_EXIT=$?" >> build.log
+          tail -c 15000 build.log
 
-      - uses: actions/upload-artifact@v4
+      - name: Publish log
         if: always()
-        with:
-          name: deepsurge-jar
-          path: work/build/libs/*.jar
-          if-no-files-found: warn
+        run: |
+          mkdir -p logs
+          if [ -f work/build.log ]; then cp work/build.log logs/build.log; fi
+          git config user.name "deepsurge-ci"
+          git config user.email "ci@users.noreply.github.com"
+          git add -A logs dist 2>/dev/null || true
+          git commit -m "log: build output [skip ci]" || echo "no change"
+          git push origin HEAD:main || echo "push skipped"
 
-      - name: Publish to dist
-        if: success()
+      - name: Publish artifact to dist
+        if: steps.build.outcome == 'success'
         run: |
           mkdir -p dist
           cp work/build/libs/*.jar dist/ || true
@@ -56,4 +66,8 @@ jobs:
           git config user.email "ci@users.noreply.github.com"
           git add -A dist
           git commit -m "build: publish jar [skip ci]" || echo "no change"
-          git push origin HEAD:main
+          git push origin HEAD:main || echo "push skipped"
+
+      - name: Fail if build failed
+        if: steps.build.outcome != 'success'
+        run: exit 1
